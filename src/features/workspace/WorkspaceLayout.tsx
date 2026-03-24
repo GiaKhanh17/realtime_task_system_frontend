@@ -1,22 +1,25 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { useAppState } from '../../state/store';
+import type { Task } from '../../api/tasks';
+import { fetchTasks } from '../../api/tasks';
+import { TaskStatus } from '../../api/types';
 import {
   acceptInvitation,
   createWorkspace,
   fetchMyInvitations,
   fetchRejectedInvitations,
-  fetchWorkspaces,
   fetchWorkspaceMembers,
+  fetchWorkspaces,
   inviteMember,
   rejectInvitation,
   type RejectionNotification,
   type WorkspaceInvitation
 } from '../../api/workspaces';
-import { fetchTasks } from '../../api/tasks';
 import { useWebSocket } from '../../hooks/useWebSocket';
-import { TaskBoard } from '../tasks/TaskBoard';
-import { broadcastWorkspaceSwitch, broadcastLogout } from '../../state/TabSyncProvider';
+import { useAppState } from '../../state/store';
+import { broadcastLogout, broadcastWorkspaceSwitch } from '../../state/TabSyncProvider';
 import { clearTokens } from '../../utils/tokenManager';
+import { NotificationCenter } from '../notifications/NotificationCenter';
+import { TaskBoard } from '../tasks/TaskBoard';
 
 export const WorkspaceLayout: React.FC = () => {
   const { state, dispatch } = useAppState();
@@ -175,6 +178,19 @@ export const WorkspaceLayout: React.FC = () => {
     [state.workspaces, currentWorkspaceId]
   );
 
+  const deadlineAlertCount = useMemo(() => {
+    if (!state.user || !currentWorkspaceId) return 0;
+    const tasks = Object.values(state.tasksByWorkspaceId[currentWorkspaceId] ?? {}) as Task[];
+    const now = Date.now();
+    const soon = now + 24 * 60 * 60 * 1000;
+    return tasks.filter((t) => {
+      if (!t.deadline || t.status === TaskStatus.DONE) return false;
+      const d = new Date(t.deadline).getTime();
+      const tagged = (t.taggedUsers ?? []).map((x) => x.toLowerCase());
+      return d >= now && d <= soon && tagged.includes(state.user!.email.toLowerCase());
+    }).length;
+  }, [state.tasksByWorkspaceId, currentWorkspaceId, state.user]);
+
   const connection = state.connection;
 
   const handleWorkspaceChange = (id: string) => {
@@ -320,6 +336,7 @@ export const WorkspaceLayout: React.FC = () => {
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <NotificationCenter />
             <button
               type="button"
               className="btn-ghost"
@@ -338,19 +355,53 @@ export const WorkspaceLayout: React.FC = () => {
                     position: 'absolute',
                     top: 2,
                     right: 2,
-                    minWidth: 16,
-                    height: 16,
-                    borderRadius: 999,
+                    width: 18,
+                    height: 18,
+                    borderRadius: '50%',
                     background: '#ef4444',
                     color: '#fff',
-                    fontSize: 10,
+                    fontSize: 12,
+                    fontWeight: 600,
                     display: 'flex',
                     alignItems: 'center',
-                    justifyContent: 'center',
-                    padding: '0 4px'
+                    justifyContent: 'center'
                   }}
                 >
                   {unreadCount}
+                </span>
+              )}
+            </button>
+            <button
+              type="button"
+              className="btn-ghost"
+              onClick={() => /* no-op */ null}
+              style={{
+                position: 'relative',
+                padding: '6px 10px',
+                fontSize: 18
+              }}
+              title="Cảnh báo deadline"
+            >
+              ⏰
+              {deadlineAlertCount > 0 && (
+                <span
+                  style={{
+                    position: 'absolute',
+                    top: 2,
+                    right: 2,
+                    width: 18,
+                    height: 18,
+                    borderRadius: '50%',
+                    background: '#f59e0b',
+                    color: '#000',
+                    fontSize: 12,
+                    fontWeight: 600,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center'
+                  }}
+                >
+                  {deadlineAlertCount}
                 </span>
               )}
             </button>

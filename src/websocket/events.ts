@@ -1,6 +1,18 @@
 import type { Task } from '../api/tasks';
 import type { Workspace, WorkspaceInvitation } from '../api/workspaces';
 
+export type NotificationPayload = {
+  id: string;
+  type: 'task_created' | 'task_tagged';
+  workspaceId: string;
+  taskId: string;
+  taskTitle: string;
+  createdBy: string;
+  createdByEmail: string;
+  taggedUsers?: string[];
+  timestamp: string;
+};
+
 export type ServerToClientEvents = {
   task_created: (task: Task) => void;
   task_updated: (task: Task) => void;
@@ -15,6 +27,8 @@ export type ServerToClientEvents = {
   presence_joined: (payload: { workspaceId: string; userId: string; email?: string }) => void;
   presence_left: (payload: { workspaceId: string; userId: string }) => void;
   task_activity: (payload: TaskActivityPayload) => void;
+  notification: (payload: NotificationPayload) => void;
+  personal_notification: (payload: NotificationPayload) => void;
   invitation_rejected: (payload: {
     invitationId: string;
     workspace: { id: string; name: string } | null;

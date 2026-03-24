@@ -1,8 +1,8 @@
 import React, { createContext, useContext, useMemo, useReducer } from 'react';
 import type { User } from '../api/auth';
-import type { Workspace, WorkspaceMemberInfo } from '../api/workspaces';
 import type { Task } from '../api/tasks';
-import type { TaskActivityPayload } from '../websocket/events';
+import type { Workspace, WorkspaceMemberInfo } from '../api/workspaces';
+import type { NotificationPayload, TaskActivityPayload } from '../websocket/events';
 
 export type ConnectionState = {
   status: 'connected' | 'connecting' | 'disconnected';
@@ -10,6 +10,8 @@ export type ConnectionState = {
 };
 
 export type TaskActivity = TaskActivityPayload & { id: string };
+
+export type Notification = NotificationPayload & { read: boolean };
 
 type AppState = {
   user: User | null;
@@ -20,6 +22,8 @@ type AppState = {
   workspaceMembersByWorkspaceId: Record<string, WorkspaceMemberInfo[]>;
   onlineUserIdsByWorkspaceId: Record<string, Set<string>>;
   activityByWorkspaceId: Record<string, TaskActivity[]>;
+  notifications: Notification[];
+  personalNotifications: Notification[];
 };
 
 type Action =
@@ -61,6 +65,22 @@ type Action =
   | {
       type: 'TASK_ACTIVITIES_SET';
       payload: { workspaceId: string; activities: TaskActivityPayload[] };
+    }
+  | {
+      type: 'NOTIFICATION_ADD';
+      payload: NotificationPayload;
+    }
+  | {
+      type: 'PERSONAL_NOTIFICATION_ADD';
+      payload: NotificationPayload;
+    }
+  | {
+      type: 'NOTIFICATION_MARK_READ';
+      payload: string;
+    }
+  | {
+      type: 'NOTIFICATIONS_CLEAR_WORKSPACE';
+      payload: string;
     };
 
 const initialState: AppState = {
@@ -72,6 +92,8 @@ const initialState: AppState = {
   workspaceMembersByWorkspaceId: {},
   onlineUserIdsByWorkspaceId: {},
   activityByWorkspaceId: {},
+  notifications: [],
+  personalNotifications: [],
 };
 
 function reducer(state: AppState, action: Action): AppState {
@@ -233,6 +255,47 @@ function reducer(state: AppState, action: Action): AppState {
           ...state.activityByWorkspaceId,
           [workspaceId]: next,
         },
+      };
+    }
+    case 'NOTIFICATION_ADD': {
+      const notification: Notification = {
+        ...action.payload,
+        read: false,
+      };
+      const next = [notification, ...state.notifications].slice(0, 100);
+      return {
+        ...state,
+        notifications: next,
+      };
+    }
+    case 'PERSONAL_NOTIFICATION_ADD': {
+      const notification: Notification = {
+        ...action.payload,
+        read: false,
+      };
+      const next = [notification, ...state.personalNotifications].slice(0, 100);
+      return {
+        ...state,
+        personalNotifications: next,
+      };
+    }
+    case 'NOTIFICATION_MARK_READ': {
+      const notificationId = action.payload;
+      return {
+        ...state,
+        notifications: state.notifications.map((n) =>
+          n.id === notificationId ? { ...n, read: true } : n
+        ),
+        personalNotifications: state.personalNotifications.map((n) =>
+          n.id === notificationId ? { ...n, read: true } : n
+        ),
+      };
+    }
+    case 'NOTIFICATIONS_CLEAR_WORKSPACE': {
+      const workspaceId = action.payload;
+      return {
+        ...state,
+        notifications: state.notifications.filter((n) => n.workspaceId !== workspaceId),
       };
     }
     default:
